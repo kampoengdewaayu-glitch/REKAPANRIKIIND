@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Data Pemain - Kolom Tanggal/Periode</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --slot-color: #059669;
+            --level-color: #8b5cf6;
+            --bg: #f1f5f9;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); padding: 20px; }
+        .container { max-width: 1200px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        
+        h2 { text-align: center; color: #1e293b; margin-bottom: 5px; }
+        p.desc { text-align: center; font-size: 13px; color: #64748b; margin-bottom: 20px; }
+
+        /* Stats Cards */
+        .stats-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+        .stat-card { padding: 15px; border-radius: 10px; text-align: center; color: white; transition: 0.3s; border: 2px solid transparent; }
+        .stat-all { background: var(--primary); }
+        .stat-slot { background: var(--slot-color); }
+        .stat-level { background: var(--level-color); }
+        .stat-card.active-stat { border-color: #000; transform: scale(1.02); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .stat-card div { font-size: 24px; font-weight: bold; }
+        .stat-card span { font-size: 11px; opacity: 0.9; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Input Area */
+        .input-box { background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 20px; }
+        textarea { width: 100%; height: 100px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; font-family: monospace; font-size: 12px; box-sizing: border-box; }
+        .btn-process { width: 100%; padding: 12px; background: #1e293b; color: white; border: none; border-radius: 6px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+
+        /* Filter Tabs */
+        .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+        .tab-btn { flex: 1; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #e2e8f0; color: #64748b; transition: 0.2s; }
+        
+        .tab-btn.active.all { background: var(--primary); color: white; }
+        .tab-btn.active.slot { background: var(--slot-color); color: white; }
+        .tab-btn.active.level { background: var(--level-color); color: white; }
+
+        /* Table Style */
+        .table-res { overflow-x: auto; border-radius: 8px; border: 1px solid #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; background: white; }
+        th { background: #f8fafc; padding: 12px; text-align: left; font-size: 11px; color: #64748b; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; }
+        .badge-slot { background: #dcfce7; color: #166534; }
+        .badge-level { background: #ede9fe; color: #5b21b6; }
+        .date-text { color: #2563eb; font-weight: 500; font-family: monospace; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Manajemen Data & Periode</h2>
+    <p class="desc">Data dikelompokkan berdasarkan kategori dengan deteksi tanggal otomatis.</p>
+
+    <!-- Header Statistik -->
+    <div class="stats-container">
+        <div id="cardAll" class="stat-card stat-all active-stat">
+            <div id="totalAll">0</div>
+            <span>Total Data</span>
+        </div>
+        <div id="cardSlot" class="stat-card stat-slot">
+            <div id="totalSlot">0</div>
+            <span>Kategori Slot</span>
+        </div>
+        <div id="cardLevel" class="stat-card stat-level">
+            <div id="totalLevel">0</div>
+            <span>Level 1 - 10</span>
+        </div>
+    </div>
+
+    <div class="input-box">
+        <textarea id="rawInput" placeholder="Paste data mentah di sini (Sistem akan mencari tanggal otomatis)..."></textarea>
+        <button class="btn-process" onclick="processInput()">PROSES & UPDATE DATA</button>
+    </div>
+
+    <div class="tabs">
+        <button id="btnAll" class="tab-btn all active" onclick="filterData('SEMUA', this)">SEMUA</button>
+        <button id="btnSlot" class="tab-btn slot" onclick="filterData('SLOT', this)">SLOT ONLY</button>
+        <button id="btnLevel" class="tab-btn level" onclick="filterData('LEVEL', this)">LEVEL ONLY</button>
+    </div>
+
+    <div class="table-res">
+        <table>
+            <thead>
+                <tr>
+                    <th width="50">No</th>
+                    <th width="150">Pemain</th>
+                    <th>Log Transaksi</th>
+                    <th width="120">Kategori</th>
+                    <th width="120">Tanggal/Periode</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">Data kosong.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+let masterData = [];
+
+function processInput() {
+    const input = document.getElementById('rawInput').value;
+    if (!input.trim()) return alert("Masukkan data!");
+
+    const lines = input.split('\n');
+    const newData = [];
+    
+    let sCount = 0;
+    let lCount = 0;
+
+    lines.forEach(line => {
+        if (line.trim().length < 5) return;
+
+        // 1. Logika Kategorisasi
+        const slotKeywords = ["Pragmatic", "PG Soft", "Slot", "Habanero", "Joker", "Spade", "Playstar"];
+        const isSlot = slotKeywords.some(key => line.toLowerCase().includes(key.toLowerCase()));
+
+        const kategori = isSlot ? "SLOT" : "LEVEL";
+        if(isSlot) sCount++; else lCount++;
+
+        // 2. Deteksi Tanggal (Mencari format DD/MM/YYYY atau DD-MM-YYYY)
+        const dateMatch = line.match(/\d{2}[\/\-]\d{2}[\/\-]\d{4}/);
+        const tanggal = dateMatch ? dateMatch[0] : "-";
+
+        // 3. Ekstraksi No & Nama
+        const parts = line.trim().split(/\s+/);
+        const no = /^\d+$/.test(parts[0]) ? parts[0] : "-";
+        const nama = /^\d+$/.test(parts[0]) ? parts[1] : parts[0];
+
+        newData.push({ no, nama, text: line, kategori, tanggal });
+    });
+
+    masterData = newData;
+    
+    // Update Statistik Header
+    document.getElementById('totalAll').innerText = masterData.length;
+    document.getElementById('totalSlot').innerText = sCount;
+    document.getElementById('totalLevel').innerText = lCount;
+
+    filterData('SEMUA', document.getElementById('btnAll'));
+}
+
+function renderTable(data) {
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+
+    if(data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#94a3b8;">Tidak ada data di kategori ini.</td></tr>';
+        return;
+    }
+
+    data.forEach(item => {
+        const badge = item.kategori === 'SLOT' ? 'badge-slot' : 'badge-level';
+        
+        tbody.innerHTML += `
+            <tr>
+                <td>${item.no}</td>
+                <td><strong>${item.nama}</strong></td>
+                <td style="font-size:11px; color:#64748b;">${item.text}</td>
+                <td><span class="badge ${badge}">${item.kategori}</span></td>
+                <td><span class="date-text">${item.tanggal}</span></td>
+            </tr>
+        `;
+    });
+}
+
+function filterData(kat, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    document.querySelectorAll('.stat-card').forEach(c => c.classList.remove('active-stat'));
+    if (kat === 'SEMUA') document.getElementById('cardAll').classList.add('active-stat');
+    if (kat === 'SLOT') document.getElementById('cardSlot').classList.add('active-stat');
+    if (kat === 'LEVEL') document.getElementById('cardLevel').classList.add('active-stat');
+
+    if (kat === 'SEMUA') {
+        renderTable(masterData);
+    } else {
+        const filtered = masterData.filter(d => d.kategori === kat);
+        renderTable(filtered);
+    }
+}
+</script>
+
+</body>
+</html>
